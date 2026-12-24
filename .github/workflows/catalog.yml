@@ -1,0 +1,21 @@
+name: Music Assistant catalog
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ["2.11", "2.12", beta, nightly]
+    uses: music-assistant/community-catalog/.github/workflows/check-provider.yml@main
+    with:
+      folder: library_enrichment
+      channel: ${{ matrix.channel }}

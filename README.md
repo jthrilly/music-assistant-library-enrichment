@@ -1,6 +1,10 @@
 # Library Enrichment
 
-A native Music Assistant plugin for the whole household library. Version 0.1.0 targets Music Assistant Server 2.11.1 and Python 3.14. This development package contains source and tests. It has not been published to the Marketplace.
+A native Music Assistant plugin for the whole household library. Version 0.1.0 is an alpha release targeting Music Assistant Server 2.11.1 and Python 3.14.
+
+## Installation
+
+On a stable server, enable the community catalog as an administrator. Once Library Enrichment is listed for your server version, open **Settings → Marketplace**, search for **Library Enrichment** and add it. The standard Home Assistant app cannot install an unlisted provider from a GitHub URL or ZIP file. For a trial before listing, use a separate development server as described below.
 
 ## What happens after installation
 
