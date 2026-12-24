@@ -1,0 +1,19 @@
+{
+  "type": "plugin",
+  "domain": "library_enrichment",
+  "stage": "alpha",
+  "name": "Library Enrichment",
+  "description": "Refresh metadata across all library sources after sync. Optionally fill missing track genres from corroborated Last.fm tags.",
+  "codeowners": [
+    "@jthrilly"
+  ],
+  "multi_instance": false,
+  "requirements": [],
+  "page": {
+    "label": "Library enrichment",
+    "scope": "system.manage",
+    "icon": "mdi-music-box-multiple-outline"
+  },
+  "documentation": "https://github.com/jthrilly/music-assistant-library-enrichment#readme",
+  "support_url": "https://github.com/jthrilly/music-assistant-library-enrichment/issues"
+}
