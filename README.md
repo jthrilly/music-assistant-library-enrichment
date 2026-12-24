@@ -75,3 +75,7 @@ The fallback only links a single existing music genre. Before writing, it rechec
 Run `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy library_enrichment` and `uv run pytest -q`. The tests use Music Assistant's loopback test server, synthetic library items and simulated metadata responses. They exercise the real scheduler, metadata persistence, genre controller, scan and plugin loading. No personal export, credentials or live account is needed.
 
 This is an alpha build for development servers. Please [report issues](https://github.com/jthrilly/music-assistant-library-enrichment/issues) with the Music Assistant version, reproduction steps and redacted logs. Keep API keys and library exports private. The [community catalog](https://github.com/music-assistant/community-catalog#getting-your-provider-listed) has a separate release and admission process.
+
+## License
+
+[MIT](LICENSE) · Copyright © 2026 Joshua Melville.
