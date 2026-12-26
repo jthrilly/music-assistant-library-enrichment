@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from html import escape
 from typing import TYPE_CHECKING
@@ -43,22 +44,22 @@ def table(headers: tuple[str, str, str], rows: list[tuple[str, str, str]], empty
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
+def utc_time(stamp: int) -> str:
+    return datetime.fromtimestamp(stamp, UTC).strftime("%d %b %Y · %H:%M UTC")
+
+
 async def dashboard(
     db: aiosqlite.Connection, running: bool, lastfm: bool, apply: bool, page: int = 1
 ) -> str:
     counts = await db.execute_fetchall(
-        """SELECT kind,count(*),sum(checked>0),sum(state IN ('review','suggested','retry')),max(checked) FROM items GROUP BY kind"""
+        """SELECT kind,count(*),sum(checked>0),sum(state IN ('review','suggested','retry','waiting')),max(checked) FROM items GROUP BY kind"""
     )
     totals = {r[0]: r[1:] for r in counts}
     total = sum(r[1] for r in counts)
     checked = sum(r[2] for r in counts)
     review = sum(r[3] for r in counts)
     stamp = max((r[4] for r in counts), default=0)
-    updated = (
-        datetime.fromtimestamp(stamp, UTC).strftime("%d %b %Y · %H:%M UTC")
-        if stamp
-        else "Awaiting the first batch"
-    )
+    updated = utc_time(stamp) if stamp else "Awaiting the first batch"
     types = [
         (k.value.capitalize(), f"{n:,}", f"{done:,}")
         for k in KINDS
@@ -76,9 +77,26 @@ async def dashboard(
         if part
     )
     pending = await db.execute_fetchall(
-        """SELECT label,state,note FROM items WHERE state IN ('review','suggested','retry') ORDER BY checked DESC,kind,id LIMIT 100 OFFSET ?""",
+        """SELECT label,state,note,due FROM items WHERE state IN ('review','suggested','retry','waiting') ORDER BY checked DESC,kind,id LIMIT 100 OFFSET ?""",
         ((page - 1) * 100,),
     )
+    pauses = await db.execute_fetchall(
+        """SELECT substr(key,7),CAST(value AS INTEGER) FROM options
+        WHERE key LIKE 'pause:%' AND CAST(value AS INTEGER)>? ORDER BY key""",
+        (int(time.time()),),
+    )
+    notices = "".join(
+        f"<p>{escape('Last.fm' if scope == 'lastfm' else scope.capitalize())} checks paused until {utc_time(until)}.</p>"
+        for scope, until in pauses
+    )
+    review_rows = [
+        (
+            label,
+            status,
+            f"{note} · Eligible from {utc_time(due)}" if status in ("retry", "waiting") else note,
+        )
+        for label, status, note, due in pending
+    ]
     added = await db.execute_fetchall(
         """SELECT i.label,a.genre,a.evidence FROM audit a JOIN items i ON i.kind='track' AND i.id=a.id AND i.identity=a.identity ORDER BY a.stamp DESC LIMIT 30"""
     )
@@ -92,8 +110,8 @@ async def dashboard(
 <section><div class="grid"><div>Library items<strong>{total:,}</strong></div>
 <div>Checked<strong>{checked:,}</strong></div><div>Review or retry<strong>{review:,}</strong></div></div>
 <progress value="{checked}" max="{max(total, 1)}"></progress>
-<p>Checked counts items visited, including incomplete matches. Reload to see progress.</p></section>
+<p>Checked counts items visited, including incomplete matches. Reload to see progress.</p>{notices}</section>
 <section><h2>By media type</h2>{table(("Media type", "In library", "Checked"), types, "")}</section>
 <section><h2>Review and retries</h2><p>Edit genres in Music Assistant, then use Recheck unresolved genres in the plugin settings.</p>
-{table(("Item", "Status", "Reason"), [tuple(r) for r in pending], "Nothing waiting for review.")}<p>{navigation}</p></section>
+{table(("Item", "Status", "Reason"), review_rows, "Nothing waiting for review.")}<p>{navigation}</p></section>
 <section><h2>Recent genre additions</h2>{table(("Track", "Genre", "Evidence"), [tuple(r) for r in added], "No Last.fm genre links saved yet.")}</section></main></html>"""

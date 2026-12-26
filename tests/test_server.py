@@ -219,6 +219,7 @@ async def test_managed_native_refresh(mass: MusicAssistant) -> None:
     )
     source_metadata = SimpleNamespace(
         supported_features={ProviderFeature.TRACK_METADATA},
+        rate_limited=False,
         is_local=False,
         name="Test metadata",
         get_track_metadata=AsyncMock(
@@ -345,3 +346,34 @@ async def test_config_reload_checkpoint_and_removal(mass: MusicAssistant) -> Non
     assert b"test-only-secret" not in await asyncio.to_thread(loaded.path.read_bytes)
     await mass.config.remove_provider_config(loaded.instance_id)
     assert not await asyncio.to_thread(loaded.path.exists)
+
+
+async def test_rate_limit_holds_back_scheduled_refresh_after_reload(mass: MusicAssistant):
+    from music_assistant_models.errors import RateLimited
+
+    provider = await setup(mass)
+    await records(mass)
+    with (
+        patch.object(
+            mass.metadata, "update_metadata", side_effect=RateLimited("test", backoff_time=2400)
+        ) as update,
+        patch.object(provider, "schedule") as schedule,
+    ):
+        await provider.run()
+        update.assert_awaited_once()
+        assert schedule.call_args.args[0] >= 2399
+    config = await mass.config.save_provider_config(
+        provider.domain, {"batch_size": 25}, instance_id=provider.instance_id
+    )
+    await mass.load_provider_config(config)
+    reloaded = mass.get_provider(provider.instance_id)
+    assert reloaded and reloaded is not provider
+    with (
+        patch.object(mass.metadata, "update_metadata") as update,
+        patch.object(reloaded, "schedule") as schedule,
+    ):
+        await reloaded.run()
+        update.assert_not_called()
+        assert schedule.call_args.args[0] >= 2390
+        async with aiosqlite.connect(reloaded.path) as db:
+            assert await db.execute_fetchall("SELECT count(*),sum(attempts) FROM items") == [(6, 1)]

@@ -1,3 +1,9 @@
+# Version 0.1.1 · 26 December 2026
+
+All 37 tests passed separately against Music Assistant 2.11.1 and 2.11.2 on Python 3.14.10. The 2.11.2 run used server commit `6691ebbcabdc413fbf8d34ccc45007a7f5794fc2`, models 1.1.264.post1 and frontend 2.17.405.post2. Both runs used disposable loopback servers. Seven warnings per run came from the server web helper’s use of an aiohttp application key.
+
+The added tests cover provider cooldown checks, rate limits across a provider reload, wrapped wait instructions, timeout isolation, retry ordering, genre rechecks, batch duration and Last.fm HTTP and JSON errors. Last.fm responses and provider limits were simulated. The tests make no requests against a live account. Ruff lint, formatting and strict mypy passed.
+
 # Test record · 24 December 2026
 
 The development build passed 27 tests on macOS arm64 with Python 3.14.10. The server came from Music Assistant tag `2.11.1` at commit `a94178f4a6bf5df58244fea618fc6e459e044150`, with music-assistant-models 1.1.264. The tests used disposable databases, loopback listeners, simulated responses and no personal library data.

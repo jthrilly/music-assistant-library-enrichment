@@ -91,10 +91,12 @@ async def test_rate_limit_does_not_log_key_or_continue():
     session = MagicMock()
     reply = session.get.return_value.__aenter__.return_value
     reply.status = 429
+    reply.headers = {"Retry-After": "1800"}
     client = LastFM(session, "not-a-real-key")
     with pytest.raises(LookupFailed, match="HTTP 429") as err:
         await client.lookup(recording())
     assert "not-a-real-key" not in str(err.value)
+    assert err.value.delay == 1800
     with pytest.raises(LookupFailed, match="paused"):
         await client.lookup(recording())
     session.get.assert_called_once()
@@ -105,7 +107,22 @@ async def test_missing_track_is_not_a_service_outage():
     session = MagicMock()
     reply = session.get.return_value.__aenter__.return_value
     reply.status = 404
+    reply.headers = {}
     reply.json.return_value = {"error": 6}
     client = LastFM(session, "test")
     assert not (await client.lookup(recording())).genre
     assert client.pause_until == 0
+
+
+@pytest.mark.parametrize(("error", "delay"), [(29, 300), ("29", 300), (10, 3600)])
+async def test_lastfm_json_failure_cooldown(error, delay):
+    session = MagicMock()
+    reply = session.get.return_value.__aenter__.return_value
+    reply.status = 200
+    reply.headers = {}
+    reply.json.return_value = {"error": error, "message": "secret"}
+    client = LastFM(session, "secret")
+    with pytest.raises(LookupFailed) as exc:
+        await client.lookup(recording())
+    assert exc.value.delay == delay
+    assert "secret" not in str(exc.value)

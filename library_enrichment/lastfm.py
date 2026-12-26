@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
+from music_assistant.helpers.throttle_retry import parse_retry_after
 
 if TYPE_CHECKING:
     from music_assistant_models.media_items import Track
@@ -74,6 +75,10 @@ class Match:
 class LookupFailed(Exception):
     """A lookup could not complete and may be retried."""
 
+    def __init__(self, message: str, delay: int = 300) -> None:
+        super().__init__(message)
+        self.delay = delay
+
 
 class LastFM:
     def __init__(self, session: aiohttp.ClientSession, key: str) -> None:
@@ -95,26 +100,33 @@ class LastFM:
             "format": "json",
             "autocorrect": "0",
         }
+        delay = 300
         try:
             async with self.session.get(
                 ROOT, params=params, allow_redirects=False, timeout=aiohttp.ClientTimeout(total=15)
             ) as response:
+                header = response.headers.get("Retry-After")
+                if isinstance(header, str):
+                    delay = max(delay, min(86400, parse_retry_after(header)))
                 if response.status not in (200, 400, 404):
                     raise LookupFailed(f"Last.fm HTTP {response.status}")
                 data = await response.json(content_type=None)
             if not isinstance(data, dict):
                 raise LookupFailed("Invalid Last.fm response")
-            if data.get("error") == 6:
+            if str(data.get("error")) == "6":
                 return {}
-            if data.get("error") in (4, 10, 26):
+            if str(data.get("error")) in ("4", "10", "26"):
+                delay = max(delay, 3600)
                 raise LookupFailed("Check the Last.fm API key")
+            if str(data.get("error")) == "29":
+                raise LookupFailed("Last.fm rate limited")
             if response.status != 200 or not isinstance(data.get(kind), dict):
                 raise LookupFailed("Last.fm unavailable or rate limited")
             return dict(data[kind])
         except (aiohttp.ClientError, ValueError, TimeoutError, LookupFailed) as err:
-            self.pause_until = time.monotonic() + 300
+            self.pause_until = time.monotonic() + delay
             reason = str(err) if isinstance(err, LookupFailed) else "Last.fm request failed"
-            raise LookupFailed(reason) from None
+            raise LookupFailed(reason, delay) from None
 
     async def lookup(self, track: Track) -> Match:
         if not track.artists or not track.name.strip():

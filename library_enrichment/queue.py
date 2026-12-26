@@ -102,11 +102,40 @@ class Queue:
         await self.db.execute("DELETE FROM items WHERE rank IS NULL")
         await self.db.commit()
 
+    async def pause(self, scope: str, until: int) -> None:
+        await self.db.execute(
+            """INSERT INTO options VALUES(?,?) ON CONFLICT(key) DO UPDATE SET
+            value=max(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))""",
+            (f"pause:{scope}", until),
+        )
+        await self.db.commit()
+
+    async def paused_until(self, scope: str) -> int:
+        async with self.db.execute(
+            "SELECT value FROM options WHERE key=?", (f"pause:{scope}",)
+        ) as cur:
+            row = await cur.fetchone()
+            return int(row[0]) if row else 0
+
+    async def next_delay(self) -> int | None:
+        async with self.db.execute(
+            """SELECT min(max(due, coalesce(CAST(value AS INTEGER),0)))
+            FROM items LEFT JOIN options ON key='pause:' || kind
+            WHERE state IN ('pending','retry','waiting') OR due<=?""",
+            (int(time.time()),),
+        ) as cur:
+            row = await cur.fetchone()
+            if not row or row[0] is None:
+                return None
+            return max(60, int(row[0]) - int(time.time()))
+
     async def batch(self, limit: int) -> list[Item]:
         async with self.db.execute(
             """
-            SELECT kind,id,identity,label,attempts,force_refresh FROM items WHERE due<=?
-            ORDER BY due,rank LIMIT ?""",
+            SELECT kind,id,identity,label,attempts,force_refresh
+            FROM items LEFT JOIN options ON key='pause:' || kind
+            WHERE max(due, coalesce(CAST(value AS INTEGER),0))<=?
+            ORDER BY state='retry',due,rank LIMIT ?""",
             (int(time.time()), limit),
         ) as cur:
             return [
@@ -122,7 +151,9 @@ class Queue:
                 outcome.state,
                 outcome.note,
                 outcome.due,
-                item.attempts + 1 if outcome.state == "retry" else 0,
+                item.attempts + int(outcome.state == "retry")
+                if outcome.state in ("waiting", "retry")
+                else 0,
                 int(time.time()),
                 outcome.state == "retry",
                 outcome.scan,
@@ -160,14 +191,14 @@ class Queue:
         )
         if previous and previous[0][0] != mode:
             await self.db.execute(
-                "UPDATE items SET due=0,attempts=0 WHERE kind='track' AND state IN ('review','retry','suggested')"
+                "UPDATE items SET due=0,attempts=0 WHERE kind='track' AND state IN ('review','suggested')"
             )
         await self.db.execute("INSERT OR REPLACE INTO options VALUES('mode',?)", (mode,))
         await self.db.commit()
 
     async def retry_review(self) -> None:
         await self.db.execute(
-            "UPDATE items SET due=0,attempts=0 WHERE state IN ('review','retry','suggested')"
+            "UPDATE items SET due=0,attempts=0 WHERE kind='track' AND state IN ('review','suggested')"
         )
         await self.db.commit()
 

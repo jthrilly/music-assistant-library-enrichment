@@ -1,14 +1,14 @@
 # Library Enrichment
 
-A native Music Assistant plugin for the whole household library. Version 0.1.0 is an alpha release targeting Music Assistant Server 2.11.1 and Python 3.14.
+A native Music Assistant plugin for the whole household library. Version 0.1.1 is an alpha release tested with Music Assistant Server 2.11.1 and 2.11.2 on Python 3.14.
 
 ## Installation
 
-On a stable server, enable the community catalog as an administrator. Once Library Enrichment is listed for your server version, open **Settings → Marketplace**, search for **Library Enrichment** and add it. The standard Home Assistant app cannot install an unlisted provider from a GitHub URL or ZIP file. For a trial before listing, use a separate development server as described below.
+On a stable server, enable the community catalog as an administrator. Open **Settings → Marketplace**, search for **Library Enrichment** and add it. The standard Home Assistant app cannot install an unlisted provider from a GitHub URL or ZIP file. For updates, use the Marketplace when the new release appears for your server. Updating in place preserves the queue and saved settings.
 
 ## What happens after installation
 
-Library Enrichment registers **Enrich library metadata** in Background Tasks. The initial run inventories all configured sources. It processes up to 100 items at a time, alternating media types and prioritizing recent additions within each type. It waits a minute before continuing a backlog. An hourly check catches missed changes, and a library sync queues another check after 25 seconds by default.
+Library Enrichment registers **Enrich library metadata** in Background Tasks. The initial run inventories all configured sources. It processes up to 100 items at a time, alternating media types and prioritizing recent additions within each type. It yields between items after ten minutes and waits at least a minute before continuing a backlog. A slow item may take up to six minutes, including time waiting on Music Assistant’s throttler. An hourly check catches missed changes, and a library sync queues another check after 25 seconds by default.
 
 Music Assistant's native metadata controller handles the actual refresh. The available fields depend on the source, configured metadata providers, and server preferences.
 
@@ -71,14 +71,16 @@ The fallback only links a single existing music genre. Before writing, it rechec
 - **Run after library sync** controls the event trigger. The scheduled task remains independent. Disable the background task's schedule to pause automatic checks and continuations. Cancel a running task separately if needed.
 - **Refresh recently checked tracks missing genres** enables a forced native refresh of eligible untagged tracks when processed. It is off by default. Use **Recheck unresolved genres** for earlier misses.
 - **Force refresh the entire library** is an explicit advanced action. It puts all six media types back in the queue, including recent items. It may take hours. Native providers can replace previously populated metadata according to Music Assistant's merge rules. The default pass respects the server's 90-day freshness interval.
-- Temporary item failures are retried on a later run with backoff from 15 minutes to one day. An unavailable Last.fm service pauses new requests for five minutes. Uncertain matches are kept for review.
+- New work goes ahead of automatic retries. Item failures back off exponentially from 15 minutes to one day with up to two minutes of jitter. A timeout or exhausted native retry pauses that media type for at least 15 minutes. The plugin respects active metadata provider limits before requesting an artist, album or track refresh.
+- A reported native rate limit pauses new native refreshes for at least five minutes. Last.fm uses a separate cooldown of at least five minutes, extended to an hour for key errors. Longer server wait instructions are honored up to one day. The dashboard shows active pauses and when retries become eligible. A later sync or active cooldown may delay processing further.
+- **Recheck unresolved genres** revisits track reviews and suggestions. Outstanding failures keep their retry times. Music Assistant handles Spotify library sync independently. Its shared client can still encounter limits while enrichment is idle.
 - Checkpoints are stored under Music Assistant's data directory in `library_enrichment/queue.sqlite3`. The file includes library labels, ids, provider identity hashes, retry status and a record of genre links. The key stays in Music Assistant's secure settings. Removing the provider deletes the queue and its audit history. It leaves already saved metadata and mappings in the library.
 
 ## Verification and distribution
 
 Run `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy library_enrichment` and `uv run pytest -q`. The tests use Music Assistant's loopback test server, synthetic library items and simulated metadata responses. They exercise the real scheduler, metadata persistence, genre controller, scan and plugin loading. No personal export, credentials or live account is needed.
 
-This is an alpha build for development servers. Please [report issues](https://github.com/jthrilly/music-assistant-library-enrichment/issues) with the Music Assistant version, reproduction steps and redacted logs. Keep API keys and library exports private. The [community catalog](https://github.com/music-assistant/community-catalog#getting-your-provider-listed) has a separate release and admission process.
+This plugin is listed in the Music Assistant community catalog as an alpha release. Please [report issues](https://github.com/jthrilly/music-assistant-library-enrichment/issues) with the Music Assistant version, reproduction steps and redacted logs. Keep API keys and library exports private. The [community catalog](https://github.com/music-assistant/community-catalog#getting-your-provider-listed) has a separate release and admission process.
 
 ## License
 

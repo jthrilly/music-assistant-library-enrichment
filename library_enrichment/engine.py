@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import random
 import time
 from collections import Counter, deque
 from typing import TYPE_CHECKING
@@ -12,8 +14,13 @@ from music_assistant.controllers.tasks.context import (
     update_current_task_progress_from_index,
     update_current_task_progress_text,
 )
-from music_assistant_models.enums import MediaType, SortDirection, SortField
-from music_assistant_models.errors import MediaNotFoundError
+from music_assistant.helpers.throttle_retry import is_rate_limit_error
+from music_assistant_models.enums import MediaType, ProviderFeature, SortDirection, SortField
+from music_assistant_models.errors import (
+    MediaNotFoundError,
+    ResourceTemporarilyUnavailable,
+    RetriesExhausted,
+)
 from music_assistant_models.media_items import Track
 
 from .lastfm import LastFM, LookupFailed, Match, normal
@@ -24,6 +31,28 @@ if TYPE_CHECKING:
 
     from music_assistant.mass import MusicAssistant
     from music_assistant_models.media_items import MediaItem
+
+
+FEATURES = {
+    MediaType.ARTIST: ProviderFeature.ARTIST_METADATA,
+    MediaType.ALBUM: ProviderFeature.ALBUM_METADATA,
+    MediaType.TRACK: ProviderFeature.TRACK_METADATA,
+}
+
+
+def native_wait(error: Exception) -> int:
+    # MA wraps long Retry-After responses in RetriesExhausted with the original cause.
+    cause = error.__cause__ if isinstance(error, RetriesExhausted) else error
+    if isinstance(cause, ResourceTemporarilyUnavailable):
+        return max(0, min(DAY, math.ceil(cause.backoff_time)))
+    if isinstance(error, RetriesExhausted) and error.translation_args:
+        unit = {"rate_limited_minutes": 60, "rate_limited_hours": 3600}.get(
+            error.translation_key or ""
+        )
+        value = error.translation_args[0]
+        if unit and isinstance(value, int):
+            return min(DAY, max(0, value * unit))
+    return 0
 
 
 class Engine:
@@ -143,6 +172,14 @@ class Engine:
             uri = media.uri
             if not uri or uri != f"library://{item.kind.value}/{item.key}":
                 raise MediaNotFoundError("Unexpected library URI")
+            if (feature := FEATURES.get(item.kind)) and any(
+                provider.rate_limited
+                for provider in self.mass.metadata.providers
+                if feature in provider.supported_features
+            ):
+                raise ProviderCoolingDown(item.kind.value, now + 300)
+            if (until := await queue.paused_until("native")) > now:
+                raise ProviderCoolingDown(item.kind.value, until)
             if await self.mass.metadata.update_metadata(uri, force_refresh=force) is None:
                 raise MediaNotFoundError("Item removed during update")
             if item.force:
@@ -158,19 +195,22 @@ class Engine:
             return Result("checked", f"{note} · {reason}", due, scan or reason == "Native tags")
         if not self.client:
             return Result("review", "No track genre · Last.fm off", due)
+        if (until := await queue.paused_until("lastfm")) > time.time():
+            return Result("waiting", "Last.fm cooldown", until)
         match = await self.client.lookup(media)
         return await self.link(queue, item, media, match, due)
 
     async def run(
         self, queue: Queue, limit: int, discover: bool, refresh_all: bool = False
-    ) -> bool:
+    ) -> int | None:
+        """Return seconds until the next continuation, or None for the normal schedule."""
         if self.mass.music.active_sync_tasks:
             update_current_task_progress_text("Waiting for library sync")
-            return True
+            return 60
         if discover or refresh_all:
             inventory = await self.inventory()
             if self.mass.music.active_sync_tasks:
-                return True
+                return 60
             await queue.reconcile(inventory)
             if refresh_all:
                 await queue.request_refresh()
@@ -179,15 +219,24 @@ class Engine:
         )
         rows = await queue.batch(limit)
         states: Counter[str] = Counter()
+        paused: set[MediaType] = set()
+        deadline = time.monotonic() + 600
         for n, item in enumerate(rows):
-            if self.mass.music.active_sync_tasks:
+            if self.mass.music.active_sync_tasks or time.monotonic() >= deadline:
                 break
+            if item.kind in paused:
+                continue
             update_current_task_progress_from_index(
                 n, len(rows), f"Checking {item.kind.value} · {n + 1}/{len(rows)}"
             )
             try:
-                async with asyncio.timeout(180):
+                async with asyncio.timeout(360):
                     outcome = await self.process(queue, item)
+            except ProviderCoolingDown as pause:
+                await queue.pause(pause.scope, pause.until)
+                paused.add(item.kind)
+                states[f"{item.kind.value} cooldown"] += 1
+                continue
             except MediaNotFoundError:
                 outcome = Result("missing", "No longer in library", int(time.time()) + DAY)
             except Exception as err:
@@ -196,8 +245,21 @@ class Engine:
                     "Enrichment deferred for %s/%s (%s)", item.kind, item.key, reason
                 )
                 report_current_task_failure(f"{item.kind.value} {item.key} · {reason}")
-                delay = min(DAY, 900 * (2 ** min(item.attempts, 7)))
-                outcome = Result("retry", reason, int(time.time()) + delay)
+                now = math.ceil(time.time())
+                delay = min(DAY, 900 * (2 ** min(item.attempts, 7)) + random.randint(0, 120))
+                if isinstance(err, LookupFailed):
+                    await queue.pause("lastfm", now + err.delay)
+                    delay = max(delay, err.delay)
+                elif isinstance(
+                    err, (TimeoutError, RetriesExhausted, ResourceTemporarilyUnavailable)
+                ):
+                    wait = native_wait(err)
+                    if is_rate_limit_error(err) or wait:
+                        await queue.pause("native", now + max(300, wait))
+                    await queue.pause(item.kind.value, now + max(900, wait))
+                    paused.add(item.kind)
+                    delay = max(delay, wait)
+                outcome = Result("retry", reason, now + delay)
             await queue.finish(item, outcome)
             states[outcome.state] += 1
         # The native scanner shares the task scheduler. Waiting for it here can block the queue.
@@ -208,4 +270,11 @@ class Engine:
         summary = ", ".join(f"{n} {k}" for k, n in states.items()) or "No items due"
         update_current_task_progress_text(summary)
         set_current_task_report(summary)
-        return bool(await queue.batch(1)) or await queue.scan_due()
+        return 60 if await queue.scan_due() else await queue.next_delay()
+
+
+class ProviderCoolingDown(Exception):
+    def __init__(self, scope: str, until: int) -> None:
+        super().__init__(scope)
+        self.scope = scope
+        self.until = until

@@ -154,13 +154,16 @@ class LibraryEnrichment(PluginProvider):
                     if self.retry:
                         await queue.retry_review()
                         self.retry = False
-                    more = await engine.run(
+                    delay = await engine.run(
                         queue, limit, discover, await queue.full_refresh_pending()
                     )
                 if self.mass.music.active_sync_tasks:
                     self.discovery = True
-                if more or self.discovery or self.retry:
+                if self.discovery or self.retry:
                     self.schedule(60)
+                elif delay is not None:
+                    self.discovery = delay > 60
+                    self.schedule(delay)
                 else:
                     self.discovery = True
             except Exception, asyncio.CancelledError:
