@@ -1,16 +1,18 @@
-# Version 0.1.2 · 26 December 2026
+# Version 0.2.0 · 26 December 2026
 
-All four integration tests passed separately against Music Assistant 2.11.1 and 2.11.2 on Python 3.14.10. These tests replace the retired worker and Last.fm suites. They run Music Assistant’s local test server with temporary data and external DNS disabled.
+The same 13 tests passed on Python 3.14 against Music Assistant 2.11.1, 2.11.2 and a development checkout with the [recording genre change](https://github.com/jthrilly/server/commit/abea5f66bc0b9c54970472397ab101f9bac2fa12). Each run had 11 aiohttp application-key warnings from Music Assistant's webserver helper. Ruff and strict mypy passed for the provider and index builder.
 
-| Test | What it verifies |
+## Coverage
+
+| Area | Checks |
 |---|---|
-| Read-only report | All six media types, exclusion of lookup-only records, two local queries for a populated review page, no plugin scheduler or metadata calls, only native MusicBrainz and genre jobs queued on sync |
-| Album and track mappings | Album-only coverage, track exclusions, direct mappings taking precedence and a refreshed page reflecting edits |
-| Empty library and invalid requests | Empty state, page validation, rejection of writes and retired actions |
-| Multiple sources and pagination | One count per imported track, 50-row pages, bounded navigation and HTML escaping |
+| Native metadata provider | Registration, artist, album and track callbacks, persistence through the server's track refresh path with other providers stubbed |
+| Offline data | Recording genres nested in releases, standalone recordings, release groups, exact identifiers, sparse data, atomic rebuild, rejected index versions, optional Home Assistant media path |
+| Local updates | Existing tags, album dates and labels, repeat runs, existing mappings and exclusions, opt-in inference, multiple artists, exact recording priority, a new track on sync, cleanup on unload |
+| Report | Six media types, active library membership, deduplication, pagination, escaped text, access methods and retired actions |
+
+The tests use synthetic library records and small generated JSON files. Music Assistant runs on loopback with external DNS disabled. The real MusicBrainz dumps, production library, Marketplace install and resulting coverage have not been tested.
 
 ## Upgrade rehearsal
 
-A separate smoke test started the 2.11.2 test server with the v0.1.0 provider folder from commit `ab051e9`, a synthetic library item, test options and a placeholder key. It confirmed the old task was registered, stopped that server, and started the same test data with the v0.1.2 provider folder. The same instance loaded, the report counted the original item, the old task was absent, and the previous queue database was byte-for-byte unchanged. This exercised provider loading and persisted data, not Marketplace delivery.
-
-Ruff and strict mypy passed. Each integration run produced four aiohttp application-key warnings from Music Assistant’s webserver helper.
+Separate Music Assistant 2.11.2 test instances started with the v0.1.0 and v0.1.2 provider folders. Each then started twice with the v0.2.0 folder using the same data. The original instance ID and test artist survived. Both the saved configuration and loaded provider reported the metadata type. The retired task and online client were absent. The v0.1.0 queue database was byte-for-byte unchanged.

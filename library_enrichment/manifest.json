@@ -1,9 +1,9 @@
 {
-  "type": "plugin",
+  "type": "metadata",
   "domain": "library_enrichment",
   "stage": "alpha",
   "name": "Library Enrichment",
-  "description": "Check genre coverage across your local library and review tracks with missing mappings. Read-only, with no background tasks or online lookups.",
+  "description": "Fill missing music metadata from a local MusicBrainz index. Optionally map existing tags and infer missing track genres from album and artist agreement after library sync. No web requests.",
   "codeowners": [
     "@jthrilly"
   ],

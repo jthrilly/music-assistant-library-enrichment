@@ -1,45 +1,54 @@
 # Library Enrichment
 
-A read-only genre coverage report for the local Music Assistant library. Version 0.1.2 replaces the background enrichment worker with an on-demand dashboard. Music Assistant decides when to fetch metadata and scan genre mappings.
+Version 0.2.0 is a development build of a local [Music Assistant metadata provider](https://contributors.music-assistant.io/providers/other-providers/). It fills missing genres for tracks, albums and artists across music sources. It also fills missing album labels and complete release dates. Music Assistant handles online lookups. This provider has no web client, API key, paid service or scheduled refresh queue.
 
-## Open the report
+## Choose how to fill gaps
 
-When the [community catalog](https://github.com/music-assistant/community-catalog) offers version 0.1.2 or later for your server, enable it as an administrator and open **Settings → Marketplace**. Search for **Library Enrichment**. Update your existing installation in place, or add it once on a new server.
+- **Exact matches.** Install a local MusicBrainz index using the instructions below. During Music Assistant's normal metadata updates the provider returns missing values for matching MusicBrainz IDs. Tracks use recording IDs. Albums use release and release group IDs for genres and the specific release for date and label. Artists use artist IDs. A name or ISRC alone is insufficient.
+- **Apply local matches after sync.** Turn this on to update existing library items when the provider loads and after each completed library sync. It also maps existing genre tags that lack a mapping, even without an index. The provider reads the local library in batches of 100 and uses Music Assistant's metadata and genre controllers to save changes. It never queues a metadata refresh. Overlapping sync notifications share one worker.
+- **Infer missing track genres.** Enable this separately to use a direct genre shared by the track's single album and every credited artist when no exact track genre is available. Genres derived from other tracks are ineligible. An album tagged Rock and Jazz and an artist tagged Jazz yield Jazz. This estimate can be wrong. It works during normal metadata updates and the optional after-sync pass without an index.
 
-Open **Library enrichment** in the sidebar with a system management account. Reload the page to see changes after Music Assistant syncs or you edit a genre. No API key or configuration is needed.
+All switches default to off. With no index and no switches enabled, only the coverage report is useful. For an offline trial without a dump, start with **Apply local matches after sync** and review coverage before enabling inference. On Music Assistant 2.11, the server gates normal track and album metadata callbacks on its online metadata setting. The optional local pass works independently.
 
-## Read the results
+Back up the library before testing. The provider leaves populated fields, existing genre mappings and per-item genre exclusions alone. Music Assistant resolves aliases and global exclusions. Local changes persist after disabling the provider. An inferred genre becomes an ordinary genre and a later exact match will not automatically replace it. The provider does not keep an undo log. Review or correct individual results in Music Assistant's genre editor.
 
-- **Track mapping** counts imported tracks with at least one active genre mapping on the track. The percentage uses all imported library tracks as the denominator.
-- **Album only** counts tracks with no track mapping and a mapped genre on at least one linked album. Music Assistant can use album genres when filtering a playlist.
-- **Neither** counts tracks without a mapping on the track or its albums.
-- **Tracks without a track mapping** shows the artist, title, version, available album genres and whether any track genre exclusions exist. Review these in Music Assistant’s genre editor. An album genre is context for a decision, never an automatic edit.
-- **Library overview** counts distinct imported tracks, artists, albums, playlists, audiobooks and podcasts, plus the number with a mapping on the item itself.
+## Build the optional index
 
-Items linked to multiple music sources count once. A playlist entry counts as a library track only if it has been imported. Raw tags may exist before a genre mapping is available. The report excludes globally excluded genres.
+Use a computer with sufficient free disk space and Python 3.14. Obtain the relevant [MusicBrainz JSON dumps](https://musicbrainz.org/doc/Development/JSON_Data_Dumps) separately and extract their `mbdump` files. The release dump can be many gigabytes. It includes recordings on releases, while the recording dump covers standalone recordings. Only explicit genre entries are imported. The builder ignores free-form tags and skips partial dates and ambiguous labels.
 
-## Privacy and upgrades
+```sh
+python3 tools/build_index.py library_enrichment.sqlite3 \
+  --release mbdump/release --recording mbdump/recording \
+  --artist mbdump/artist --release-group mbdump/release-group
+```
 
-Opening a page runs one local summary query and, when needed, one local query for up to 50 review rows. The server renders the report without scripts, external images or tracking. The plugin makes no online requests, registers no background work, starts no scans, and writes no mappings or library metadata.
+Each input flag is optional. Pass at least one extracted JSON-lines file. The builder streams one entity at a time, reports row counts and replaces the destination only on success. Verify the recording count before relying on the index for track coverage. No MusicBrainz data is bundled. See [MusicBrainz data licenses](https://musicbrainz.org/doc/About/Data_License) and the COPYING files in your dumps.
 
-Versions 0.1.0 and 0.1.1 used an online worker. Avoid running these versions. The [catalog maintainer explained the withdrawal](https://github.com/music-assistant/community-catalog/pull/291#issuecomment-8042372427). Version 0.1.2 removes that worker, all refresh actions and the Last.fm integration. On upgrade the old **Enrich library metadata** task disappears. Music Assistant’s own tasks continue independently. Existing genre mappings remain in the library. The plugin leaves any old queue file in the server’s data directory untouched and never reads it. Previously saved provider options, including any key, are no longer used.
+- On a standalone server, place `library_enrichment.sqlite3` in Music Assistant's data directory.
+- In the [Home Assistant app](https://github.com/music-assistant/home-assistant-addon/blob/main/music_assistant/config.yaml), place it in the media directory as `/media/library_enrichment.sqlite3` and enable **Read the index from Home Assistant media**.
 
-## Development
+Only use a file you built from trusted inputs. The provider opens the file read-only. To update it, disable the provider, replace the file and enable the provider again.
 
-Use a separate development instance with Python 3.14, Git, [uv](https://docs.astral.sh/uv/) and the [Music Assistant server prerequisites](https://github.com/music-assistant/server). The development dependency is pinned to 2.11.1. See [test results](TESTING.md) for the other tested version.
+## Review coverage
+
+Open **Library enrichment** in the sidebar as a system administrator. The page shows the local pass status, index presence and track mapping coverage. Each imported item counts once across providers. **Album only** means that an album has a mapping and its track has none. Review the paginated list to see unmapped tracks, album context and exclusions. Playlists, audiobooks and podcasts are counted for reporting only.
+
+## Development and upgrades
+
+This branch supersedes the report-only v0.1.2 design. It keeps the `library_enrichment` domain. When an existing instance loads, its saved provider type changes from plugin to metadata. Legacy queue files and credentials are unused. Old online worker options do not enable local writes. A Marketplace listing or upgrade path has not been confirmed for this build.
+
+Use a separate development instance with Python 3.14, Git, [uv](https://docs.astral.sh/uv/) and [Music Assistant's server prerequisites](https://github.com/music-assistant/server). The development dependency is pinned to 2.11.1. See [test results](TESTING.md).
 
 ```sh
 uv sync
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy library_enrichment
+uv run mypy library_enrichment tools/build_index.py
 uv run pytest -q
 sh run-dev.sh
 ```
 
-The script uses a separate local `.data` directory. Run it on a trusted network with the server ports free. Complete setup at the printed address, add a test source and add Library Enrichment from the development server’s Marketplace. Never point a development server at a live database.
-
-The report uses Music Assistant’s local database schema. Please [report compatibility problems](https://github.com/jthrilly/music-assistant-library-enrichment/issues) with your server version and redacted errors. Keep library details and temporary dashboard URLs private.
+The script uses a separate local `.data` directory. Run it on a trusted network with the server ports free. Complete setup at the printed address and add Library Enrichment from the development server's Marketplace. Never point a development server at a live database. Please [report compatibility problems](https://github.com/jthrilly/music-assistant-library-enrichment/issues) with the server version and redacted errors.
 
 ## License
 

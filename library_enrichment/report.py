@@ -42,7 +42,9 @@ def table(headers: tuple[str, str, str], rows: list[tuple[str, str, str]], empty
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-async def dashboard(db: DatabaseConnection, page: int = 1) -> str:
+async def dashboard(
+    db: DatabaseConnection, page: int = 1, status: str = "", indexed: bool = False
+) -> str:
     counts = await coverage(db)
     tracks = next(c for c in counts if c.kind == "track")
     missing = tracks.total - tracks.mapped
@@ -67,7 +69,8 @@ async def dashboard(db: DatabaseConnection, page: int = 1) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Library enrichment</title><style>{STYLE}</style><main>
 <header><div><small>MUSIC ASSISTANT</small><h1>Library enrichment</h1></div>
-<b>Local report · Read only</b></header>
+<b>Local report · Offline</b></header>
+<p>{escape(status)} MusicBrainz index {"present" if indexed else "not installed"}.</p>
 <section><h2>Track genre coverage · {percentage}</h2>
 <div class="grid"><div>Track mapping<strong>{tracks.mapped:,}</strong></div>
 <div>Album only<strong>{tracks.album_only:,}</strong></div>

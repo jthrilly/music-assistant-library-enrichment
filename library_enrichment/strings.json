@@ -1,5 +1,19 @@
 {
   "page": {
     "label": "Library enrichment"
+  },
+  "config_entries": {
+    "apply_local_matches": {
+      "label": "Apply local matches after sync",
+      "description": "On load and after library sync, map existing genres and fill gaps from the local index for artists, albums and tracks. Changes persist in the library. No online lookups."
+    },
+    "infer_genres": {
+      "label": "Infer missing track genres",
+      "description": "Allow a track without a recording genre to inherit a direct genre shared by its only album and every credited artist. This is an estimate. Saved genres persist if disabled."
+    },
+    "use_media_index": {
+      "label": "Read the index from Home Assistant media",
+      "description": "Use /media/library_enrichment.sqlite3 instead of the server data directory. Only use an index built from trusted data."
+    }
   }
 }
