@@ -1,22 +1,16 @@
-# Version 0.1.1 · 26 December 2026
+# Version 0.1.2 · 26 December 2026
 
-All 37 tests passed separately against Music Assistant 2.11.1 and 2.11.2 on Python 3.14.10. The 2.11.2 run used server commit `6691ebbcabdc413fbf8d34ccc45007a7f5794fc2`, models 1.1.264.post1 and frontend 2.17.405.post2. Both runs used disposable loopback servers. Seven warnings per run came from the server web helper’s use of an aiohttp application key.
+All four integration tests passed separately against Music Assistant 2.11.1 and 2.11.2 on Python 3.14.10. These tests replace the retired worker and Last.fm suites. They run Music Assistant’s local test server with temporary data and external DNS disabled.
 
-The added tests cover provider cooldown checks, rate limits across a provider reload, wrapped wait instructions, timeout isolation, retry ordering, genre rechecks, batch duration and Last.fm HTTP and JSON errors. Last.fm responses and provider limits were simulated. The tests make no requests against a live account. Ruff lint, formatting and strict mypy passed.
-
-# Test record · 24 December 2026
-
-The development build passed 27 tests on macOS arm64 with Python 3.14.10. The server came from Music Assistant tag `2.11.1` at commit `a94178f4a6bf5df58244fea618fc6e459e044150`, with music-assistant-models 1.1.264. The tests used disposable databases, loopback listeners, simulated responses and no personal library data.
-
-| Check | Result |
+| Test | What it verifies |
 |---|---|
-| Six server integration tests | Passed |
-| Matching, persistence and reporting tests | 21 passed |
-| Strict mypy on five plugin modules | Passed |
-| Ruff lint and formatting | Passed |
+| Read-only report | All six media types, exclusion of lookup-only records, two local queries for a populated review page, no plugin scheduler or metadata calls, only native MusicBrainz and genre jobs queued on sync |
+| Album and track mappings | Album-only coverage, track exclusions, direct mappings taking precedence and a refreshed page reflecting edits |
+| Empty library and invalid requests | Empty state, page validation, rejection of writes and retired actions |
+| Multiple sources and pagination | One count per imported track, 50-row pages, bounded navigation and HTML escaping |
 
-The server fixture loaded the provider folder, discovered imported items across the six media types, ignored an out-of-library record, processed a later addition, and avoided repeat processing. A managed task used the real Music Assistant metadata controller with a simulated source and saved a mood and a genre. The native genre scanner then made the genre filterable.
+## Upgrade rehearsal
 
-Additional tests covered existing and excluded mappings, a manual edit during lookup, global exclusions, suggestion mode, forced refresh batches, queue recovery, retries, cancellation, HTML escaping, pagination, and secure configuration persistence through reload and removal. Last.fm lookups were simulated. No live Last.fm API key, production library or Home Assistant installation was used.
+A separate smoke test started the 2.11.2 test server with the v0.1.0 provider folder from commit `ab051e9`, a synthetic library item, test options and a placeholder key. It confirmed the old task was registered, stopped that server, and started the same test data with the v0.1.2 provider folder. The same instance loaded, the report counted the original item, the old task was absent, and the previous queue database was byte-for-byte unchanged. This exercised provider loading and persisted data, not Marketplace delivery.
 
-The server web fixture issued an aiohttp NotAppKeyWarning once per server start. It originates in Music Assistant's webserver helper. No test failed.
+Ruff and strict mypy passed. Each integration run produced four aiohttp application-key warnings from Music Assistant’s webserver helper.

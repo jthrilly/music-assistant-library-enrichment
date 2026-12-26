@@ -3,7 +3,7 @@
   "domain": "library_enrichment",
   "stage": "alpha",
   "name": "Library Enrichment",
-  "description": "Refresh metadata across all library sources after sync. Optionally fill missing track genres from corroborated Last.fm tags.",
+  "description": "Check genre coverage across your local library and review tracks with missing mappings. Read-only, with no background tasks or online lookups.",
   "codeowners": [
     "@jthrilly"
   ],

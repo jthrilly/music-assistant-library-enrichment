@@ -1,9 +1,9 @@
 [project]
 name = "library-enrichment"
-version = "0.1.1"
+version = "0.1.2"
 license = "MIT"
 requires-python = ">=3.14"
-description = "Automatic Music Assistant metadata refresh and genre enrichment"
+description = "Read-only local genre coverage for Music Assistant"
 dependencies = []
 
 [dependency-groups]

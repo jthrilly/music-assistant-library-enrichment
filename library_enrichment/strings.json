@@ -1,42 +1,5 @@
 {
   "page": {
     "label": "Library enrichment"
-  },
-  "config_entries": {
-    "after_sync": {
-      "label": "Run after library sync",
-      "description": "Queue a batch after a provider sync. The separate hourly task also catches new items and retries."
-    },
-    "batch_size": {
-      "label": "Items per batch",
-      "description": "Limit work per run. Batches yield after ten minutes at the next item boundary. Ready work resumes after a minute and paused work waits for its cooldown."
-    },
-    "force_missing": {
-      "label": "Refresh recently checked tracks missing genres",
-      "description": "Try a forced native refresh on a track with no tags, mappings or exclusions. This can refresh other fields too. Leave off to respect recent metadata."
-    },
-    "lastfm_key": {
-      "label": "Last.fm API key",
-      "description": "Optional. Supplying a key enables track lookups for untagged music across all sources. Sends artist, title, version and sometimes album to Last.fm. Clear to disable."
-    },
-    "apply_matches": {
-      "label": "Apply corroborated genre matches",
-      "description": "Off shows suggestions only. On adds a single existing Music Assistant genre when the recording is verified or album tags agree. Never replaces a genre."
-    },
-    "run_batch": {
-      "label": "Enrich library now",
-      "action_label": "Run now",
-      "description": "Check the library and process due items in batches."
-    },
-    "retry_review": {
-      "label": "Recheck unresolved genres",
-      "action_label": "Retry",
-      "description": "Revisit tracks awaiting genre review or approval. Failed requests keep their automatic retry times."
-    },
-    "refresh_all": {
-      "label": "Force refresh the entire library",
-      "description": "Ask configured providers for fresh metadata on all six media types, including recent items. Music Assistant may replace provider-managed fields. This can take hours.",
-      "action_label": "Force refresh all"
-    }
   }
 }
